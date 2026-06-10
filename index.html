@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>节奏达人 — Keyboard Rhythm Game</title>
+<style>
+/* ── Reset & base ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #0e0e12;
+  color: #f0f0f0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 24px 16px 40px;
+}
+
+h1 {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  margin-bottom: 16px;
+  color: #e0deff;
+}
+
+/* ── HUD ── */
+#hud {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  width: 560px;
+  max-width: 100%;
+}
+.stat {
+  flex: 1;
+  background: #1a1a24;
+  border: 0.5px solid rgba(255,255,255,0.08);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.stat-l { font-size: 11px; color: rgba(255,255,255,0.45); letter-spacing: .06em; text-transform: uppercase; }
+.stat-v { font-size: 22px; font-weight: 500; color: #fff; line-height: 1.3; }
+
+/* ── Stage ── */
+#stage {
+  position: relative;
+  border: 0.5px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  overflow: hidden;
+  width: 560px;
+  max-width: 100%;
+  height: 380px;
+  background: #0a0a10;
+}
+canvas { display: block; width: 100%; height: 100%; }
+
+/* ── Key buttons ── */
+#hit-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  width: 560px;
+  max-width: 100%;
+}
+.lane-btn {
+  flex: 1;
+  border: 0.5px solid rgba(255,255,255,0.15);
+  border-radius: 8px;
+  padding: 12px 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.45);
+  background: #1a1a24;
+  transition: background .08s, color .08s, border-color .08s;
+  user-select: none;
+}
+.lane-btn.pressed  { background: #534AB7; color: #fff; border-color: #7F77DD; }
+.lane-btn.perfect  { background: #0F6E56; color: #fff; border-color: #1D9E75; }
+.lane-btn.good     { background: #854F0B; color: #fff; border-color: #EF9F27; }
+.lane-btn.miss     { background: #A32D2D; color: #fff; border-color: #E24B4A; }
+
+/* ── Combo display ── */
+#combo-display {
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255,255,255,0.45);
+  margin-top: 8px;
+  min-height: 20px;
+  width: 560px;
+  max-width: 100%;
+}
+
+/* ── Instructions ── */
+#instr {
+  margin-top: 8px;
+  font-size: 12px;
+  color: rgba(255,255,255,0.3);
+  text-align: center;
+}
+
+/* ── Overlay ── */
+#overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 28px;
+  border-radius: 12px;
+}
+#overlay .logo { font-size: 42px; letter-spacing: 6px; color: #7F77DD; font-weight: 500; }
+#overlay h2 { color: #fff; font-size: 28px; font-weight: 500; }
+#overlay p { color: rgba(255,255,255,0.72); font-size: 14px; text-align: center; line-height: 1.8; max-width: 360px; }
+#overlay .keys-hint { display: flex; gap: 10px; }
+#overlay .kh {
+  width: 52px; height: 52px;
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 500; color: #fff;
+}
+#overlay button {
+  background: #7F77DD;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 36px;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  letter-spacing: .03em;
+}
+#overlay button:hover { background: #534AB7; }
+
+/* ── Grade banner (end screen) ── */
+#grade { font-size: 48px; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<h1>节奏达人</h1>
+
+<div id="hud">
+  <div class="stat" style="border-color:rgba(127,119,221,0.3)"><div class="stat-l">倒计时</div><div class="stat-v" id="tv" style="color:#aaa9ff">1:00</div></div>
+  <div class="stat"><div class="stat-l">得分</div><div class="stat-v" id="sv">0</div></div>
+  <div class="stat"><div class="stat-l">连击</div><div class="stat-v" id="cv">0</div></div>
+  <div class="stat"><div class="stat-l">最高连击</div><div class="stat-v" id="mcv">0</div></div>
+  <div class="stat"><div class="stat-l">准确率</div><div class="stat-v" id="av">—</div></div>
+</div>
+
+<div id="stage">
+  <canvas id="rc" width="560" height="380"></canvas>
+
+  <!-- Start overlay -->
+  <div id="overlay">
+    <div class="logo">D F J K</div>
+    <h2>节奏达人</h2>
+    <div class="keys-hint">
+      <div class="kh" style="background:#534AB7">D</div>
+      <div class="kh" style="background:#0F6E56">F</div>
+      <div class="kh" style="background:#993C1D">J</div>
+      <div class="kh" style="background:#993556">K</div>
+    </div>
+    <p>音符从上方落下，当音符到达底部发光圈时<br>按对应的键。时机越准分越高，连击有加成！<br>
+      <strong style="color:#aaa9ff">Perfect +100 &nbsp;·&nbsp; Good +50 &nbsp;·&nbsp; Miss 0</strong>
+    </p>
+    <button id="ob">开始游戏</button>
+  </div>
+</div>
+
+<div id="hit-row">
+  <div class="lane-btn" id="lb0">D</div>
+  <div class="lane-btn" id="lb1">F</div>
+  <div class="lane-btn" id="lb2">J</div>
+  <div class="lane-btn" id="lb3">K</div>
+</div>
+<div id="combo-display"></div>
+<div id="instr">D F J K — 按键打击 &nbsp;|&nbsp; R — 重新开始 &nbsp;|&nbsp; P — 暂停</div>
+
+<script>
+// ── Canvas setup ──────────────────────────────────────────
+const canvas = document.getElementById('rc');
+const ctx = canvas.getContext('2d');
+const W = 560, H = 380;
+canvas.width = W; canvas.height = H;
+
+const LANES = 4;
+const LANE_W = W / LANES;
+const HIT_Y = H - 60;
+const NOTE_R = 20;
+const KEYS = ['d', 'f', 'j', 'k'];
+const LANE_COLORS      = ['#7F77DD', '#1D9E75', '#D85A30', '#D4537E'];
+const LANE_COLORS_DIM  = ['#AFA9EC', '#5DCAA5', '#F0997B', '#ED93B1'];
+
+// ── State ─────────────────────────────────────────────────
+let notes, score, combo, maxCombo, totalHits, totalNotes;
+let timeLeft, countdownTimer;
+let running, paused, raf;
+let particles;
+let difficulty, frame, patternTimer;
+let hitFeedback, hitTimer, pressedLanes;
+
+const PATTERNS = [
+  [0],[1],[2],[3],
+  [0],[1],[2],[3],
+  [0,2],[1,3],[0,1],[2,3],[0,3],[1,2]
+];
+
+// ── HUD elements ──────────────────────────────────────────
+const timerEl   = document.getElementById('tv');
+const scoreEl   = document.getElementById('sv');
+const comboEl   = document.getElementById('cv');
+const maxComboEl= document.getElementById('mcv');
+const accEl     = document.getElementById('av');
+const overlay   = document.getElementById('overlay');
+const comboDisp = document.getElementById('combo-display');
+
+// ── Helpers ───────────────────────────────────────────────
+function laneX(l) { return l * LANE_W + LANE_W / 2; }
+
+function spawnNote(lane, speed) {
+  notes.push({ lane, y: -NOTE_R, speed: speed || (1.2 + difficulty * 0.1), active: true });
+}
+
+function spawnPattern() {
+  const p = PATTERNS[Math.floor(Math.random() * PATTERNS.length)];
+  const spd = 1.2 + difficulty * 0.1;
+  p.forEach(l => spawnNote(l, spd));
+}
+
+function addParticles(lane, color, perfect) {
+  const x = laneX(lane), y = HIT_Y;
+  const n = perfect ? 14 : 7;
+  for (let i = 0; i < n; i++) {
+    const ang = (Math.PI * 2 / n) * i + Math.random() * 0.3;
+    particles.push({
+      x, y,
+      vx: Math.cos(ang) * (2 + Math.random() * 3),
+      vy: Math.sin(ang) * (2 + Math.random() * 3),
+      life: 1, color
+    });
+  }
+}
+
+// ── Hit detection ─────────────────────────────────────────
+function tryHit(lane) {
+  let best = null, bestDist = 999;
+  notes.forEach(n => {
+    if (!n.active || n.lane !== lane) return;
+    const d = Math.abs(n.y - HIT_Y);
+    if (d < bestDist) { bestDist = d; best = n; }
+  });
+  if (!best) { missLane(lane); return; }
+  if (bestDist < 22) {
+    best.active = false;
+    score += 100 * (combo > 5 ? 2 : 1);
+    combo++; maxCombo = Math.max(maxCombo, combo);
+    totalHits++; totalNotes++;
+    hitFeedback[lane] = 'PERFECT'; hitTimer[lane] = 40;
+    addParticles(lane, LANE_COLORS[lane], true);
+    flashLane(lane, 'perfect');
+  } else if (bestDist < 44) {
+    best.active = false;
+    score += 50;
+    combo++; maxCombo = Math.max(maxCombo, combo);
+    totalHits++; totalNotes++;
+    hitFeedback[lane] = 'GOOD'; hitTimer[lane] = 35;
+    addParticles(lane, LANE_COLORS_DIM[lane], false);
+    flashLane(lane, 'good');
+  } else {
+    missLane(lane);
+  }
+  updateHUD();
+}
+
+function missLane(lane) {
+  combo = 0; totalNotes++;
+  hitFeedback[lane] = 'MISS'; hitTimer[lane] = 30;
+  flashLane(lane, 'miss');
+  updateHUD();
+}
+
+function flashLane(lane, cls) {
+  const el = document.getElementById('lb' + lane);
+  el.className = 'lane-btn ' + cls;
+  setTimeout(() => {
+    el.className = 'lane-btn' + (pressedLanes[lane] ? ' pressed' : '');
+  }, 300);
+}
+
+function updateHUD() {
+  if (timerEl && timeLeft !== undefined) {
+    const m = Math.floor(timeLeft / 60);
+    const s = String(timeLeft % 60).padStart(2, '0');
+    timerEl.textContent = m + ':' + s;
+    timerEl.style.color = timeLeft <= 10 ? '#E24B4A' : timeLeft <= 20 ? '#EF9F27' : '#aaa9ff';
+  }
+  scoreEl.textContent   = score;
+  comboEl.textContent   = combo;
+  maxComboEl.textContent= maxCombo;
+  accEl.textContent     = totalNotes ? Math.round(totalHits / totalNotes * 100) + '%' : '—';
+  if (combo >= 5) {
+    comboDisp.textContent = combo + 'x 连击！';
+    comboDisp.style.color = combo >= 20 ? '#D85A30' : combo >= 10 ? '#7F77DD' : 'rgba(255,255,255,0.45)';
+  } else {
+    comboDisp.textContent = '';
+  }
+}
+
+// ── Drawing ───────────────────────────────────────────────
+function drawFrame() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0a0a10';
+  ctx.fillRect(0, 0, W, H);
+
+  // Lane dividers
+  for (let i = 1; i < LANES; i++) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(i * LANE_W, 0); ctx.lineTo(i * LANE_W, H); ctx.stroke();
+  }
+
+  // Lane guide lines
+  for (let i = 0; i < LANES; i++) {
+    ctx.strokeStyle = LANE_COLORS_DIM[i] + '33';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 8]);
+    ctx.beginPath(); ctx.moveTo(laneX(i), 0); ctx.lineTo(laneX(i), HIT_Y - NOTE_R - 4); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Hit line
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, HIT_Y); ctx.lineTo(W, HIT_Y); ctx.stroke();
+
+  // Hit zone rings
+  for (let i = 0; i < LANES; i++) {
+    const px = laneX(i);
+    ctx.beginPath();
+    ctx.arc(px, HIT_Y, NOTE_R + 5, 0, Math.PI * 2);
+    ctx.strokeStyle = pressedLanes[i] ? LANE_COLORS[i] : LANE_COLORS[i] + '33';
+    ctx.lineWidth = pressedLanes[i] ? 2.5 : 1;
+    ctx.stroke();
+  }
+
+  // Notes
+  notes.forEach(n => {
+    if (!n.active) return;
+    const x = laneX(n.lane);
+    ctx.beginPath();
+    ctx.arc(x, n.y, NOTE_R, 0, Math.PI * 2);
+    ctx.fillStyle = LANE_COLORS[n.lane];
+    ctx.fill();
+    // Shine
+    ctx.beginPath();
+    ctx.arc(x - 6, n.y - 6, 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fill();
+  });
+
+  // Particles
+  particles = particles.filter(p => p.life > 0);
+  particles.forEach(p => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4 * p.life, 0, Math.PI * 2);
+    ctx.fillStyle = p.color + Math.floor(p.life * 255).toString(16).padStart(2, '0');
+    ctx.fill();
+    p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life -= 0.045;
+  });
+
+  // Hit feedback text
+  for (let i = 0; i < LANES; i++) {
+    if (hitTimer[i] > 0) {
+      ctx.font = '500 13px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      const alpha = Math.min(1, hitTimer[i] / 15);
+      const yOff = HIT_Y - 40 - (40 - hitTimer[i]) * 0.8;
+      ctx.fillStyle = hitFeedback[i] === 'PERFECT' ? `rgba(29,158,117,${alpha})` :
+                      hitFeedback[i] === 'GOOD'    ? `rgba(239,159,39,${alpha})` :
+                                                     `rgba(226,75,74,${alpha})`;
+      ctx.fillText(hitFeedback[i], laneX(i), yOff);
+      hitTimer[i]--;
+    }
+  }
+
+  // Pause overlay
+  if (paused) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff';
+    ctx.font = '500 26px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('已暂停 — 按 P 继续', W / 2, H / 2);
+  }
+}
+
+// ── Game loop ─────────────────────────────────────────────
+function gameLoop() {
+  if (!running) return;
+  frame++;
+
+  if (!paused) {
+    patternTimer++;
+    const interval = Math.max(50, 110 - Math.floor(difficulty) * 5);
+    if (patternTimer >= interval) {
+      spawnPattern();
+      patternTimer = 0;
+    }
+    if (frame % 500 === 0) difficulty = Math.min(5, difficulty + 0.3);
+
+    notes.forEach(n => {
+      if (!n.active) return;
+      n.y += n.speed;
+      if (n.y > H + NOTE_R) {
+        if (n.active) { n.active = false; combo = 0; totalNotes++; updateHUD(); }
+      }
+    });
+    notes = notes.filter(n => n.y < H + NOTE_R + 10);
+  }
+
+  drawFrame();
+  raf = requestAnimationFrame(gameLoop);
+}
+
+// ── Start / restart ───────────────────────────────────────
+function endGame() {
+  running = false;
+  if (raf) cancelAnimationFrame(raf);
+  if (countdownTimer) clearInterval(countdownTimer);
+  const acc = totalNotes ? Math.round(totalHits / totalNotes * 100) : 0;
+  const grade = acc >= 95 ? 'S' : acc >= 80 ? 'A' : acc >= 60 ? 'B' : 'C';
+  overlay.innerHTML = `<div class='logo'>时间到！</div><h2>最终得分</h2><p>得分：<strong style='color:#fff'>${score}</strong>&nbsp;&nbsp;最高连击：<strong style='color:#fff'>${maxCombo}</strong><br>准确率：<strong style='color:#fff'>${acc}%</strong>&nbsp;&nbsp;评级：<strong style='color:#aaa9ff;font-size:20px'>${grade}</strong></p><button id='ob2'>再玩一次</button>`;
+  overlay.style.display = 'flex';
+  document.getElementById('ob2').addEventListener('click', startGame);
+}
+
+function startGame() {
+  notes = []; score = 0; combo = 0; maxCombo = 0;
+  totalHits = 0; totalNotes = 0;
+  difficulty = 1; frame = 0; patternTimer = 0; timeLeft = 60;
+  particles = [];
+  hitFeedback = ['', '', '', ''];
+  hitTimer = [0, 0, 0, 0];
+  pressedLanes = [false, false, false, false];
+  paused = false;
+  timeLeft = 60;
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+    if (paused) return;
+    timeLeft--;
+    updateHUD();
+    if (timeLeft <= 0) {
+      clearInterval(countdownTimer);
+      endGame();
+    }
+  }, 1000);
+  overlay.style.display = 'none';
+  running = true;
+  updateHUD();
+  if (raf) cancelAnimationFrame(raf);
+  gameLoop();
+}
+
+document.getElementById('ob').addEventListener('click', startGame);
+
+// ── Keyboard events ───────────────────────────────────────
+
+// keydown —打击 + 暂停 + 重开
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const li = KEYS.indexOf(e.key.toLowerCase());
+  if (li >= 0) {
+    pressedLanes[li] = true;
+    document.getElementById('lb' + li).classList.add('pressed');
+    if (running && !paused) tryHit(li);
+    e.preventDefault();
+  }
+  if (e.key.toLowerCase() === 'p' && running) {
+    paused = !paused;
+    drawFrame();
+  }
+  if (e.key.toLowerCase() === 'r') { startGame(); }
+});
+
+// keyup — 松键视觉反馈
+document.addEventListener('keyup', e => {
+  const li = KEYS.indexOf(e.key.toLowerCase());
+  if (li >= 0) {
+    pressedLanes[li] = false;
+    const el = document.getElementById('lb' + li);
+    if (el.classList.contains('pressed')) el.className = 'lane-btn';
+  }
+});
+
+// keypress — 回车也可以开始游戏
+document.addEventListener('keypress', e => {
+  if (e.key === 'Enter' && !running) startGame();
+});
+
+// ── Initial draw ──────────────────────────────────────────
+notes = []; particles = []; hitFeedback = ['','','','']; hitTimer = [0,0,0,0]; pressedLanes = [false,false,false,false];
+drawFrame();
+</script>
+</body>
+</html>
